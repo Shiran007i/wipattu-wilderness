@@ -8,6 +8,8 @@ interface SocialLinks {
   instagram?: string;
   tiktok?: string;
   tripadvisor?: string;
+  googleMaps?: string;
+  googleBusiness?: string;
 }
 
 interface SocialItem {
@@ -73,7 +75,10 @@ const Footer: React.FC = () => {
   return (
     <footer className="pt-32 text-[#4b3427] relative overflow-hidden bg-[#f6efe7] flex flex-col">
       {/* Footer Image Background Strip - Pinned to bottom */}
-      <div className="absolute bottom-0 left-0 w-full pointer-events-none select-none z-0" style={{ aspectRatio: "16 / 9", maxHeight: "300px" }}>
+      <div
+        className="absolute bottom-0 left-0 w-full pointer-events-none select-none z-0"
+        style={{ aspectRatio: "16 / 9", maxHeight: "300px" }}
+      >
         <img
           src="/footer.png"
           className="w-full h-full object-cover object-bottom"
@@ -276,10 +281,28 @@ const Footer: React.FC = () => {
                       <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm border border-[#bf885e]-900/5">
                         <i className="fa-solid fa-location-dot text-[#bf885e]"></i>
                       </div>
-                      <p>
-                        02Km Distance from Hunuwilagama Gate, <br />
-                        Wilpattu, Sri Lanka
-                      </p>
+                      <div>
+                        <p>
+                          02Km Distance from Hunuwilagama Gate, <br />
+                          Wilpattu, Sri Lanka
+                        </p>
+                        {(socialLinks.googleMaps ||
+                          socialLinks.googleBusiness) && (
+                          <a
+                            href={
+                              socialLinks.googleMaps ||
+                              socialLinks.googleBusiness ||
+                              "#"
+                            }
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="mt-3 inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.2em] text-[#8d5527] hover:text-[#4b3427]"
+                          >
+                            <i className="fa-solid fa-map-location-dot"></i>
+                            Open in Google Maps
+                          </a>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-center gap-5">
                       <div className="w-10 h-10 rounded-full bg-white flex items-center justify-center shrink-0 shadow-sm border border-[#bf885e]-900/5">

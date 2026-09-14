@@ -45,13 +45,52 @@ const Testimonial: React.FC = () => {
 
       <div className="container mx-auto px-6 max-w-5xl relative z-10">
         {/* Header */}
-        <div className="text-center mb-16">
+        <div className="text-center mb-10">
           <h2 className="text-4xl sm:text-5xl md:text-6xl font-serif text-[#4b3427] mb-4">
             Guest Experiences
           </h2>
           <p className="text-lg text-[#8d5527]/70 font-light">
             Hear from our valued guests about their unforgettable journey
           </p>
+        </div>
+
+        <div className="flex flex-wrap justify-center gap-4 mb-16">
+          {socialLinks.googleReviews && (
+            <a
+              href={socialLinks.googleReviews}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-3 rounded-full border border-[#dfe3eb] bg-white px-5 py-3 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md"
+              title="Read Google reviews"
+            >
+              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#f3f7ff] text-lg">
+                <i className="fa-brands fa-google text-[#4285F4]"></i>
+              </span>
+              <span className="text-sm font-semibold text-[#4b3427]">
+                Google Reviews
+              </span>
+            </a>
+          )}
+          {socialLinks.tripadvisor && (
+            <a
+              href={socialLinks.tripadvisor}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-3 rounded-full border border-[#f6e3c7] bg-[#fffaf4] px-5 py-3 shadow-sm transition-transform duration-200 hover:-translate-y-0.5 hover:shadow-md"
+              title="Read TripAdvisor reviews"
+            >
+              <img
+                src="/trip.png"
+                alt="TripAdvisor"
+                width={24}
+                height={24}
+                className="h-8 w-8 object-contain"
+              />
+              <span className="text-sm font-semibold text-[#4b3427]">
+                TripAdvisor
+              </span>
+            </a>
+          )}
         </div>
 
         {/* Testimonial Card */}
