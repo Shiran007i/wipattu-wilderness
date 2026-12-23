@@ -1,6 +1,7 @@
 "use server";
 
 import { GoogleGenAI, Type, Modality } from "@google/genai";
+import { getSafariConfig } from "@/lib/getSafariConfig";
 
 const getAI = () => {
   const apiKey = process.env.GEMINI_API_KEY;
@@ -45,20 +46,14 @@ const buildSiteContext = () => {
     plans = [];
   }
 
-  let safariExperiences: any[] = [];
-  try {
-    safariExperiences = JSON.parse(
-      process.env.SAFARI_EXPERIENCES_JSON ||
-        '[{"name":"Morning Safari","duration":"05:30 AM - 10:00 AM","jeepWithEntryPrice":150,"includes":"Naturalist, Breakfast Packet, Cool box with water and Soft Drinks."},{"name":"Afternoon Safari","duration":"02:00 PM - 06:00 PM","jeepWithEntryPrice":150,"includes":"Naturalist, Evening Tea with Cookies, Cool box with water and Soft Drinks."},{"name":"Full-Day Safari","duration":"05:30 AM - 06:00 PM","jeepWithEntryPrice":190,"includes":"Naturalist, Breakfast Packet, Lunch, Evening Tea with Cookies, Cool box with water and Soft Drinks."}]',
-    );
-  } catch {
-    safariExperiences = [];
-  }
+  const safariConfig = getSafariConfig();
 
   const contactPhone = process.env.CONTACT_PHONE || "+94 716 335000";
-  const contactEmail = process.env.CONTACT_EMAIL || "info@wilpattuwilderness.com";
+  const contactEmail =
+    process.env.CONTACT_EMAIL || "info@wilpattuwilderness.com";
   const contactAddress =
-    process.env.CONTACT_ADDRESS || "02Km Distance from Hunuwilagama Gate, Wilpattu";
+    process.env.CONTACT_ADDRESS ||
+    "02Km Distance from Hunuwilagama Gate, Wilpattu";
 
   const roomLines = plans
     .map(
@@ -67,11 +62,21 @@ const buildSiteContext = () => {
     )
     .join("\n");
 
-  const safariLines = safariExperiences
-    .map(
-      (s) =>
-        `- ${s.name} (${s.duration}): $${s.jeepWithEntryPrice} for 2 pax private jeep + park entry. Includes: ${s.includes}`,
-    )
+  const safariLines = safariConfig.packages
+    .map((pkg) => {
+      const driveLines = pkg.drives.map((drive) => {
+        const rates = drive.prices
+          .slice(0, safariConfig.pricingRules.maxPaxPerJeep)
+          .map((price, index) => `${index + 1} guest USD ${price}`)
+          .join(", ");
+        return `  - ${drive.name} (${drive.duration}): ${rates}`;
+      });
+      return [
+        `- ${pkg.name}:`,
+        ...driveLines,
+        `  Includes: ${pkg.includes.join("; ")}`,
+      ].join("\n");
+    })
     .join("\n");
 
   return `
@@ -80,6 +85,7 @@ ${roomLines || "No accommodation data available."}
 
 SAFARI EXPERIENCES (only these exist — do not invent other safari packages or prices):
 ${safariLines || "No safari data available."}
+All safari rates have a ${safariConfig.pricingRules.serviceChargePercent}% service charge added. Child discounts require confirmation; do not calculate them from the adult tariff rows.
 
 SIGNATURE EXPERIENCES INCLUDED IN A STAY (free/complimentary activities):
 ${SIGNATURE_EXPERIENCES.map((e) => `- ${e}`).join("\n")}

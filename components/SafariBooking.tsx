@@ -1,69 +1,42 @@
-'use client';
+"use client";
 
-import React, { useEffect, useMemo, useState } from 'react';
-import SafariGallery from './SafariGallery';
-import { useSearchParams } from 'next/navigation';
-import { calculateSafariTotals, SafariExperience, SafariPricingRules } from '../lib/calculateSafariTotal';
-
-const DEFAULT_EXPERIENCES: SafariExperience[] = [
-  {
-    id: 'morning',
-    name: 'Morning Safari',
-    duration: '05:30 AM - 10:00 AM',
-    jeepOnlyPrice: 60,
-    jeepWithEntryPrice: 150,
-    includes: 'Naturalist, Breakfast Packet, Cool box with water and Soft Drinks.',
-  },
-  {
-    id: 'afternoon',
-    name: 'Afternoon Safari',
-    duration: '02:00 PM - 06:00 PM',
-    jeepOnlyPrice: 60,
-    jeepWithEntryPrice: 150,
-    includes: 'Naturalist, Evening Tea with Cookies, Cool box with water and Soft Drinks.',
-  },
-  {
-    id: 'fullday',
-    name: 'Full-Day Safari',
-    duration: '05:30 AM - 06:00 PM',
-    jeepOnlyPrice: 110,
-    jeepWithEntryPrice: 190,
-    includes:
-      'Naturalist, Breakfast Packet, Lunch, Evening Tea with Cookies, Cool box with water and Soft Drinks.',
-  },
-];
-
-const DEFAULT_RULES: SafariPricingRules = {
-  parkEntryFeeMin: 30,
-  parkEntryFeeMax: 35,
-  maxPaxPerJeep: 6,
-  basePaxIncluded: 2,
-  serviceChargePercent: 10,
-};
+import React, { useEffect, useMemo, useState } from "react";
+import SafariGallery from "./SafariGallery";
+import { useSearchParams } from "next/navigation";
+import { calculateSafariTotals } from "../lib/calculateSafariTotal";
+import { DEFAULT_SAFARI_PACKAGES, SafariConfig } from "../lib/safariPackages";
 
 const SafariBooking: React.FC = () => {
   const searchParams = useSearchParams();
-  const [experiences, setExperiences] = useState<SafariExperience[]>(DEFAULT_EXPERIENCES);
-  const [rules, setRules] = useState<SafariPricingRules>(DEFAULT_RULES);
-  const [selectedId, setSelectedId] = useState(() => searchParams.get('experience') || 'morning');
-  const [date, setDate] = useState(() => searchParams.get('date') || '');
+  const [packages, setPackages] = useState(DEFAULT_SAFARI_PACKAGES);
+  const [rules, setRules] = useState<SafariConfig["pricingRules"]>({
+    maxPaxPerJeep: 6,
+    serviceChargePercent: 10,
+  });
+  const [selectedPackageId, setSelectedPackageId] = useState(
+    () => searchParams.get("package") || "all-inclusive",
+  );
+  const [selectedDriveId, setSelectedDriveId] = useState(
+    () => searchParams.get("experience") || "morning",
+  );
+  const [date, setDate] = useState(() => searchParams.get("date") || "");
   const [paxCount, setPaxCount] = useState(() => {
-    const fromUrl = parseInt(searchParams.get('pax') || '2');
+    const fromUrl = parseInt(searchParams.get("pax") || "2");
     return isNaN(fromUrl) ? 2 : Math.max(1, fromUrl);
   });
-  const fromTourPlanner = searchParams.get('fromPlanner') === '1';
+  const fromTourPlanner = searchParams.get("fromPlanner") === "1";
 
   const [formData, setFormData] = useState({
-    firstName: '',
-    lastName: '',
-    email: '',
-    telephone: '',
-    specialRequests: '',
-    website: '', // honeypot
+    firstName: "",
+    lastName: "",
+    email: "",
+    telephone: "",
+    specialRequests: "",
+    website: "", // honeypot
   });
   const [errors, setErrors] = useState<{ [key: string]: string }>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState('');
+  const [submitError, setSubmitError] = useState("");
   const [submitted, setSubmitted] = useState(false);
   const [whatsappNumber, setWhatsappNumber] = useState<string | null>(null);
   const [whatsappUrl, setWhatsappUrl] = useState<string | null>(null);
@@ -71,11 +44,11 @@ const SafariBooking: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/safari-config')
+    fetch("/api/safari-config")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled) {
-          if (data?.experiences?.length > 0) setExperiences(data.experiences);
+          if (data?.packages?.length > 0) setPackages(data.packages);
           if (data?.pricingRules) setRules(data.pricingRules);
         }
       })
@@ -87,7 +60,7 @@ const SafariBooking: React.FC = () => {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/whatsapp-number')
+    fetch("/api/whatsapp-number")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (!cancelled && data?.number) setWhatsappNumber(data.number);
@@ -102,51 +75,60 @@ const SafariBooking: React.FC = () => {
     setPaxCount((p) => Math.min(rules.maxPaxPerJeep, p));
   }, [rules.maxPaxPerJeep]);
 
-  const selectedExperience = experiences.find((e) => e.id === selectedId) || experiences[0];
+  const selectedPackage =
+    packages.find((item) => item.id === selectedPackageId) || packages[0];
+  const selectedDrive =
+    selectedPackage?.drives.find((item) => item.id === selectedDriveId) ||
+    selectedPackage?.drives[0];
   const totals = useMemo(
-    () => calculateSafariTotals(selectedExperience, paxCount, rules),
-    [selectedExperience, paxCount, rules],
+    () =>
+      calculateSafariTotals(
+        selectedDrive?.prices[paxCount - 1] ?? 0,
+        rules.serviceChargePercent,
+      ),
+    [selectedDrive, paxCount, rules.serviceChargePercent],
   );
 
-  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+  const handleInputChange = (
+    e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ) => {
     setFormData({ ...formData, [e.target.name]: e.target.value });
   };
 
   const validateForm = () => {
     const newErrors: { [key: string]: string } = {};
-    if (!formData.firstName.trim()) newErrors.firstName = 'Required';
-    if (!formData.lastName.trim()) newErrors.lastName = 'Required';
-    if (!formData.email.trim() || !formData.email.includes('@')) newErrors.email = 'Valid email required';
-    if (!formData.telephone.trim()) newErrors.telephone = 'Required';
-    if (!date) newErrors.date = 'Select a date';
+    if (!formData.firstName.trim()) newErrors.firstName = "Required";
+    if (!formData.lastName.trim()) newErrors.lastName = "Required";
+    if (!formData.email.trim() || !formData.email.includes("@"))
+      newErrors.email = "Valid email required";
+    if (!formData.telephone.trim()) newErrors.telephone = "Required";
+    if (!date) newErrors.date = "Select a date";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const buildWhatsAppUrl = (number: string) => {
-    const priceLine =
-      totals.totalMin === totals.totalMax
-        ? `USD ${totals.totalMin.toFixed(2)}`
-        : `USD ${totals.totalMin.toFixed(2)} - ${totals.totalMax.toFixed(2)} (estimated)`;
-
     const message = [
-      'New Safari Booking Request - Wilpattu Wilderness website',
-      '',
-      'Guest Details:',
+      "New Safari Booking Request - Wilpattu Wilderness website",
+      "",
+      "Guest Details:",
       `Name: ${formData.firstName} ${formData.lastName}`,
       `Email: ${formData.email}`,
       `Phone: ${formData.telephone}`,
-      '',
-      'Safari Details:',
-      `Experience: ${selectedExperience.name}`,
+      "",
+      "Safari Details:",
+      `Package: ${selectedPackage.name}`,
+      `Drive: ${selectedDrive?.name} (${selectedDrive?.duration})`,
       `Date: ${date}`,
       `Passengers: ${paxCount}`,
-      '',
-      'Special Requests:',
-      formData.specialRequests || 'None',
-      '',
-      `Estimated Total: ${priceLine}`,
-    ].join('\n');
+      "",
+      "Special Requests:",
+      formData.specialRequests || "None",
+      "",
+      `Package Price: USD ${totals.packagePrice.toFixed(2)}`,
+      `Service Charge (${rules.serviceChargePercent}%): USD ${totals.serviceCharge.toFixed(2)}`,
+      `Estimated Total: USD ${totals.total.toFixed(2)}`,
+    ].join("\n");
 
     return `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
   };
@@ -154,14 +136,14 @@ const SafariBooking: React.FC = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isSubmitting) return;
-    setSubmitError('');
+    setSubmitError("");
     if (!validateForm()) return;
 
     // Open WhatsApp with the real URL directly, synchronously, before any
     // await — keeps browsers from blocking it, and there's never a blank tab.
     if (whatsappNumber) {
       const url = buildWhatsAppUrl(whatsappNumber);
-      window.open(url, '_blank', 'noopener,noreferrer');
+      window.open(url, "_blank", "noopener,noreferrer");
       setWhatsappUrl(url);
     } else {
       setWhatsappAutoOpenFailed(true);
@@ -169,27 +151,27 @@ const SafariBooking: React.FC = () => {
 
     setIsSubmitting(true);
     try {
-      const response = await fetch('/api/safari-booking', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const response = await fetch("/api/safari-booking", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...formData,
           date,
-          experienceId: selectedExperience.id,
-          experienceName: selectedExperience.name,
+          packageId: selectedPackage.id,
+          driveId: selectedDrive?.id,
           paxCount,
-          basePaxIncluded: rules.basePaxIncluded,
-          pricing: totals,
         }),
       });
       if (!response.ok) {
         const errorData = await response.json().catch(() => ({}));
-        throw new Error(errorData.message || 'Unable to send safari booking right now.');
+        throw new Error(
+          errorData.message || "Unable to send safari booking right now.",
+        );
       }
       setSubmitted(true);
       if (!whatsappNumber) {
         try {
-          const res = await fetch('/api/whatsapp-number');
+          const res = await fetch("/api/whatsapp-number");
           if (res.ok) {
             const data = await res.json();
             if (data?.number) setWhatsappUrl(buildWhatsAppUrl(data.number));
@@ -199,7 +181,11 @@ const SafariBooking: React.FC = () => {
         }
       }
     } catch (error) {
-      setSubmitError(error instanceof Error ? error.message : 'Unable to confirm safari booking.');
+      setSubmitError(
+        error instanceof Error
+          ? error.message
+          : "Unable to confirm safari booking.",
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -216,7 +202,8 @@ const SafariBooking: React.FC = () => {
             Safari Request Sent!
           </h2>
           <p className="text-[#065F46] font-light mb-8 leading-relaxed">
-            Ayubowan {formData.firstName}! Your safari booking request has been sent to the team successfully.
+            Ayubowan {formData.firstName}! Your safari booking request has been
+            sent to the team successfully.
           </p>
           {whatsappAutoOpenFailed && whatsappUrl && (
             <a
@@ -274,15 +261,15 @@ const SafariBooking: React.FC = () => {
               Guided by Expertise. Driven by Passion.
             </h2>
             <p className="text-[13px] md:text-[14px] leading-[1.8] md:leading-[2] text-[#382F2B] font-light opacity-80">
-              A great safari isn&rsquo;t just about entering the park — it&rsquo;s about
-              who takes you there. Your journey is led by a master duo: an
-              experienced local track driver who knows every trail, waterhole,
-              and hidden path, and a knowledgeable resident naturalist
-              dedicated to decoding the secrets of the wild. Together, they
-              transform a simple game drive into an unforgettable wildlife
-              adventure — tracking elusive leopards by sound, identifying rare
-              bird calls, and positioning your jeep for the perfect
-              photographic angle.
+              A great safari isn&rsquo;t just about entering the park —
+              it&rsquo;s about who takes you there. Your journey is led by a
+              master duo: an experienced local track driver who knows every
+              trail, waterhole, and hidden path, and a knowledgeable resident
+              naturalist dedicated to decoding the secrets of the wild.
+              Together, they transform a simple game drive into an unforgettable
+              wildlife adventure — tracking elusive leopards by sound,
+              identifying rare bird calls, and positioning your jeep for the
+              perfect photographic angle.
             </p>
           </div>
 
@@ -376,46 +363,89 @@ const SafariBooking: React.FC = () => {
             <div className="mb-8 p-4 md:p-5 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-3">
               <i className="fa-solid fa-wand-magic-sparkles text-amber-600 mt-0.5"></i>
               <p className="text-[11px] md:text-xs text-amber-800">
-                We've pre-filled this safari based on your AI-planned itinerary. This is a{' '}
-                <strong>separate booking</strong> from your accommodation — you'll get a
-                dedicated confirmation for this safari specifically. Feel free to adjust
-                anything below.
+                We've pre-filled this safari based on your AI-planned itinerary.
+                This is a <strong>separate booking</strong> from your
+                accommodation — you'll get a dedicated confirmation for this
+                safari specifically. Feel free to adjust anything below.
               </p>
             </div>
           )}
+          <div className="mb-6 flex justify-end">
+            <a
+              href="/safari-packages-2026-2027.pdf"
+              download="Wilpattu-Wilderness-Safari-Packages-2026-2027.pdf"
+              aria-label="Download the 2026–2027 safari package PDF"
+              className="inline-flex items-center gap-2 rounded-lg bg-[#0b3d2e] px-4 py-3 text-sm font-bold text-white shadow-md transition-colors hover:bg-[#145b43] animate-pulse motion-reduce:animate-none"
+            >
+              <i className="fa-solid fa-file-arrow-down" aria-hidden="true"></i>
+              Download Safari Package PDF
+            </a>
+          </div>
           <div className="flex flex-col lg:flex-row gap-8 lg:gap-12">
             <div className="w-full lg:w-[65%] space-y-6">
-              {/* Experience selection */}
+              {/* Package and drive selection */}
               <div className="bg-white shadow-lg border border-emerald-100 overflow-hidden rounded-2xl">
                 <div className="bg-[#8d5527] px-5 py-4 md:py-5 flex items-center justify-center gap-2.5">
                   <i className="fa-solid fa-truck-monster text-[#bf885e] text-sm"></i>
                   <h4 className="text-xs md:text-sm font-bold text-white uppercase tracking-[0.2em]">
-                    Choose Your Experience
+                    Choose Your Safari Package
                   </h4>
                 </div>
-                <div className="p-6 md:p-8 space-y-4">
-                  {experiences.map((exp) => (
-                    <button
-                      key={exp.id}
-                      type="button"
-                      onClick={() => setSelectedId(exp.id)}
-                      className={`w-full text-left p-5 rounded-xl border-2 transition-all ${
-                        selectedId === exp.id
-                          ? 'border-[#bf885e] bg-[#f9f3ea]'
-                          : 'border-stone-100 hover:border-[#bf885e]/40'
-                      }`}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <h5 className="font-serif text-lg text-[#8d5527]">{exp.name}</h5>
-                        <span className="text-[#bf885e] font-bold text-sm">
-                          ${exp.jeepWithEntryPrice}
-                          <span className="text-[9px] text-black/40 font-normal"> / {rules.basePaxIncluded} pax</span>
+                <div className="p-6 md:p-8 space-y-7">
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    {packages.map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        aria-pressed={selectedPackage.id === item.id}
+                        onClick={() => {
+                          setSelectedPackageId(item.id);
+                          setSelectedDriveId(item.drives[0].id);
+                        }}
+                        className={`text-left p-4 rounded-xl border-2 transition-colors ${
+                          selectedPackage.id === item.id
+                            ? "border-[#bf885e] bg-[#f9f3ea]"
+                            : "border-stone-100 hover:border-[#bf885e]/40"
+                        }`}
+                      >
+                        <span className="block font-serif text-base text-[#8d5527] mb-2">
+                          {item.name}
                         </span>
-                      </div>
-                      <p className="text-[11px] text-black/50 mb-2">{exp.duration}</p>
-                      <p className="text-[11px] text-black/60 leading-relaxed">{exp.includes}</p>
-                    </button>
-                  ))}
+                        <span className="block text-[11px] text-black/60 leading-relaxed">
+                          {item.drives.length} drive option
+                          {item.drives.length === 1 ? "" : "s"}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+
+                  <div>
+                    <p className="text-[9px] font-bold uppercase tracking-widest text-[#bf885e] mb-3">
+                      Drive Time
+                    </p>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      {selectedPackage.drives.map((drive) => (
+                        <button
+                          key={drive.id}
+                          type="button"
+                          aria-pressed={selectedDrive?.id === drive.id}
+                          onClick={() => setSelectedDriveId(drive.id)}
+                          className={`text-left p-4 rounded-xl border-2 transition-colors ${
+                            selectedDrive?.id === drive.id
+                              ? "border-[#bf885e] bg-[#f9f3ea]"
+                              : "border-stone-100 hover:border-[#bf885e]/40"
+                          }`}
+                        >
+                          <span className="block font-semibold text-sm text-[#382F2B]">
+                            {drive.name}
+                          </span>
+                          <span className="block text-[11px] text-black/50 mt-1">
+                            {drive.duration}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
               </div>
 
@@ -438,7 +468,11 @@ const SafariBooking: React.FC = () => {
                       onChange={(e) => setDate(e.target.value)}
                       className="bg-[#f9f3ea] border border-[#bf885e]/30 rounded-lg px-3 py-2.5 text-sm text-[#4b3427] font-semibold"
                     />
-                    {errors.date && <span className="text-[10px] text-red-600">{errors.date}</span>}
+                    {errors.date && (
+                      <span className="text-[10px] text-red-600">
+                        {errors.date}
+                      </span>
+                    )}
                   </label>
                   <div className="flex flex-col gap-1.5">
                     <span className="text-[9px] font-bold uppercase tracking-widest text-[#bf885e]">
@@ -452,10 +486,16 @@ const SafariBooking: React.FC = () => {
                       >
                         <i className="fa-solid fa-minus text-[10px]"></i>
                       </button>
-                      <span className="w-8 text-center text-lg font-bold">{paxCount}</span>
+                      <span className="w-8 text-center text-lg font-bold">
+                        {paxCount}
+                      </span>
                       <button
                         type="button"
-                        onClick={() => setPaxCount((p) => Math.min(rules.maxPaxPerJeep, p + 1))}
+                        onClick={() =>
+                          setPaxCount((p) =>
+                            Math.min(rules.maxPaxPerJeep, p + 1),
+                          )
+                        }
                         className="w-9 h-9 rounded-full border border-[#8d5527]/20 flex items-center justify-center text-[#8d5527] hover:bg-[#8d5527] hover:text-white transition-colors"
                       >
                         <i className="fa-solid fa-plus text-[10px]"></i>
@@ -463,14 +503,12 @@ const SafariBooking: React.FC = () => {
                     </div>
                   </div>
                 </div>
-                {totals.extraPax > 0 && (
-                  <div className="mx-6 mb-6 md:mx-8 md:mb-8 p-4 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800">
-                    <i className="fa-solid fa-circle-info mr-1.5"></i>
-                    Base price covers {rules.basePaxIncluded} passengers. {totals.extraPax} extra
-                    passenger(s) add an estimated ${rules.parkEntryFeeMin}-${rules.parkEntryFeeMax} each
-                    for park entry (final amount confirmed at booking).
-                  </div>
-                )}
+                <div className="mx-6 mb-6 md:mx-8 md:mb-8 p-4 bg-amber-50 border border-amber-200 rounded-lg text-[11px] text-amber-800">
+                  <i className="fa-solid fa-circle-info mr-1.5"></i>
+                  Child discounts are not included in this estimate. Include
+                  children&apos;s ages in special requests so the team can
+                  confirm the final price.
+                </div>
               </div>
 
               {/* Guest Details */}
@@ -482,7 +520,7 @@ const SafariBooking: React.FC = () => {
                   </h4>
                 </div>
                 <form onSubmit={handleSubmit} className="p-6 md:p-8 space-y-5">
-                  <div style={{ display: 'none' }} aria-hidden="true">
+                  <div style={{ display: "none" }} aria-hidden="true">
                     <label htmlFor="safari-website">Website</label>
                     <input
                       type="text"
@@ -503,7 +541,11 @@ const SafariBooking: React.FC = () => {
                         placeholder="First Name"
                         className="w-full border border-[#8d5527]/20 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#bf885e]"
                       />
-                      {errors.firstName && <span className="text-[10px] text-red-600">{errors.firstName}</span>}
+                      {errors.firstName && (
+                        <span className="text-[10px] text-red-600">
+                          {errors.firstName}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <input
@@ -513,7 +555,11 @@ const SafariBooking: React.FC = () => {
                         placeholder="Last Name"
                         className="w-full border border-[#8d5527]/20 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#bf885e]"
                       />
-                      {errors.lastName && <span className="text-[10px] text-red-600">{errors.lastName}</span>}
+                      {errors.lastName && (
+                        <span className="text-[10px] text-red-600">
+                          {errors.lastName}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <input
@@ -524,7 +570,11 @@ const SafariBooking: React.FC = () => {
                         placeholder="Email Address"
                         className="w-full border border-[#8d5527]/20 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#bf885e]"
                       />
-                      {errors.email && <span className="text-[10px] text-red-600">{errors.email}</span>}
+                      {errors.email && (
+                        <span className="text-[10px] text-red-600">
+                          {errors.email}
+                        </span>
+                      )}
                     </div>
                     <div>
                       <input
@@ -534,7 +584,11 @@ const SafariBooking: React.FC = () => {
                         placeholder="Phone Number"
                         className="w-full border border-[#8d5527]/20 rounded-lg px-4 py-3 text-sm focus:outline-none focus:border-[#bf885e]"
                       />
-                      {errors.telephone && <span className="text-[10px] text-red-600">{errors.telephone}</span>}
+                      {errors.telephone && (
+                        <span className="text-[10px] text-red-600">
+                          {errors.telephone}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <textarea
@@ -555,8 +609,8 @@ const SafariBooking: React.FC = () => {
                     disabled={isSubmitting}
                     className={`w-full py-4 rounded-xl font-bold uppercase tracking-[0.3em] text-[11px] shadow-xl transition-all flex items-center justify-center gap-3 ${
                       isSubmitting
-                        ? 'bg-[#8d5527]/50 text-white/70 cursor-not-allowed'
-                        : 'bg-[#8d5527] text-white hover:bg-[#bf885e]'
+                        ? "bg-[#8d5527]/50 text-white/70 cursor-not-allowed"
+                        : "bg-[#8d5527] text-white hover:bg-[#bf885e]"
                     }`}
                   >
                     {isSubmitting ? (
@@ -565,69 +619,93 @@ const SafariBooking: React.FC = () => {
                         Processing...
                       </>
                     ) : (
-                      'Confirm Safari Booking'
+                      "Confirm Safari Booking"
                     )}
                   </button>
                 </form>
               </div>
             </div>
-
-            {/* Summary */}
             <div className="w-full lg:w-[35%]">
-              <div className="bg-white shadow-2xl rounded-2xl overflow-hidden border border-emerald-100 sticky top-24">
-                <div className="bg-[#8d5527] p-5 text-center">
-                  <h4 className="text-xs font-bold text-white uppercase tracking-[0.2em]">
-                    Safari Summary
-                  </h4>
+              <div className="space-y-6 lg:sticky lg:top-24">
+                <div
+                  aria-live="polite"
+                  className="bg-white shadow-lg border border-emerald-100 overflow-hidden rounded-2xl"
+                >
+                  <div className="bg-[#8d5527] px-5 py-4 md:py-5 flex items-center justify-center gap-2.5">
+                    <i className="fa-solid fa-list-check text-[#bf885e] text-sm"></i>
+                    <h4 className="text-xs md:text-sm font-bold text-white uppercase tracking-[0.2em]">
+                      {selectedPackage.name} Package Details
+                    </h4>
+                  </div>
+                  <ul className="p-6 md:p-8 space-y-3">
+                    {selectedPackage.includes.map((item) => (
+                      <li
+                        key={item}
+                        className="flex items-start gap-3 text-sm text-[#382F2B]"
+                      >
+                        <i className="fa-solid fa-check text-[#bf885e] text-xs mt-1 shrink-0"></i>
+                        <span className="leading-relaxed">{item}</span>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
-                <div className="p-6 md:p-8 space-y-4">
-                  <div className="pb-4 border-b border-emerald-50">
-                    <p className="text-[9px] uppercase font-bold text-[#bf885e] tracking-widest mb-1.5">
-                      Experience
-                    </p>
-                    <p className="text-sm font-serif font-medium">{selectedExperience.name}</p>
-                    <p className="text-[10px] text-black/50 mt-1">{selectedExperience.duration}</p>
+
+                <div className="bg-white shadow-2xl rounded-2xl overflow-hidden border border-emerald-100">
+                  <div className="bg-[#8d5527] p-5 text-center">
+                    <h4 className="text-xs font-bold text-white uppercase tracking-[0.2em]">
+                      Safari Summary
+                    </h4>
                   </div>
-                  <div className="pb-4 border-b border-emerald-50">
-                    <p className="text-[9px] uppercase font-bold text-[#bf885e] tracking-widest mb-1.5">
-                      Date &amp; Passengers
-                    </p>
-                    <p className="text-sm font-serif font-medium">{date || 'Not selected'}</p>
-                    <p className="text-[10px] text-black/50 mt-1">{paxCount} passenger(s)</p>
-                  </div>
-                  <div className="space-y-2">
-                    <div className="flex justify-between text-[11px] text-black/70">
-                      <span>Jeep + Entry ({rules.basePaxIncluded} pax)</span>
-                      <span>${totals.jeepWithEntryPrice.toFixed(2)}</span>
+                  <div className="p-6 md:p-8 space-y-4">
+                    <div className="pb-4 border-b border-emerald-50">
+                      <p className="text-[9px] uppercase font-bold text-[#bf885e] tracking-widest mb-1.5">
+                        Package &amp; Drive
+                      </p>
+                      <p className="text-sm font-serif font-medium">
+                        {selectedPackage.name}
+                      </p>
+                      <p className="text-[10px] text-black/50 mt-1">
+                        {selectedDrive?.name} · {selectedDrive?.duration}
+                      </p>
                     </div>
-                    {totals.extraPax > 0 && (
+                    <div className="pb-4 border-b border-emerald-50">
+                      <p className="text-[9px] uppercase font-bold text-[#bf885e] tracking-widest mb-1.5">
+                        Date &amp; Passengers
+                      </p>
+                      <p className="text-sm font-serif font-medium">
+                        {date || "Not selected"}
+                      </p>
+                      <p className="text-[10px] text-black/50 mt-1">
+                        {paxCount} passenger(s)
+                      </p>
+                    </div>
+                    <div className="space-y-2">
                       <div className="flex justify-between text-[11px] text-black/70">
-                        <span>Extra Passengers ({totals.extraPax})</span>
                         <span>
-                          ${totals.extraPaxFeeMin.toFixed(2)}
-                          {totals.extraPaxFeeMin !== totals.extraPaxFeeMax && ` - $${totals.extraPaxFeeMax.toFixed(2)}`}
+                          Package price ({paxCount}{" "}
+                          {paxCount === 1 ? "guest" : "guests"})
                         </span>
+                        <span>${totals.packagePrice.toFixed(2)}</span>
                       </div>
-                    )}
-                    <div className="flex justify-between text-[11px] text-black/50">
-                      <span>Service Charge ({rules.serviceChargePercent}%)</span>
-                      <span>
-                        ${totals.serviceChargeMin.toFixed(2)}
-                        {totals.serviceChargeMin !== totals.serviceChargeMax && ` - $${totals.serviceChargeMax.toFixed(2)}`}
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between border-t border-emerald-100 pt-3 mt-2">
-                      <p className="text-xs font-bold text-[#8d5527] uppercase tracking-widest">Total</p>
-                      <p className="text-lg font-serif font-bold text-[#bf885e]">
-                        ${totals.totalMin.toFixed(2)}
-                        {totals.totalMin !== totals.totalMax && ` - $${totals.totalMax.toFixed(2)}`}
-                      </p>
-                    </div>
-                    {totals.totalMin !== totals.totalMax && (
+                      <div className="flex justify-between text-[11px] text-black/50">
+                        <span>
+                          Service Charge ({rules.serviceChargePercent}%)
+                        </span>
+                        <span>${totals.serviceCharge.toFixed(2)}</span>
+                      </div>
+                      <div className="flex items-center justify-between border-t border-emerald-100 pt-3 mt-2">
+                        <p className="text-xs font-bold text-[#8d5527] uppercase tracking-widest">
+                          Total
+                        </p>
+                        <p className="text-lg font-serif font-bold text-[#bf885e]">
+                          ${totals.total.toFixed(2)}
+                        </p>
+                      </div>
                       <p className="text-[9px] text-black/40 italic">
-                        Range reflects estimated park entry fees for extra passengers — confirmed at booking.
+                        Final availability and any child discount are confirmed
+                        by the team.
                       </p>
-                    )}
+                    </div>
                   </div>
                 </div>
               </div>

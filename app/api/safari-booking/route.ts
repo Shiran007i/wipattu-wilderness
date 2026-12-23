@@ -6,6 +6,8 @@ import {
   isValidEmail,
   truncate,
 } from "@/lib/formValidation";
+import { getSafariConfig } from "@/lib/getSafariConfig";
+import { calculateSafariTotals } from "@/lib/calculateSafariTotal";
 
 export async function POST(request: Request) {
   try {
@@ -21,16 +23,44 @@ export async function POST(request: Request) {
       !isValidEmail(payload.email) ||
       !isNonEmptyString(payload.telephone, 40) ||
       !isNonEmptyString(payload.date, 20) ||
-      !isNonEmptyString(payload.experienceName, 100) ||
+      !isNonEmptyString(payload.packageId, 100) ||
+      !isNonEmptyString(payload.driveId, 100) ||
       typeof payload.paxCount !== "number" ||
-      payload.paxCount < 1 ||
-      !payload.pricing
+      !Number.isInteger(payload.paxCount) ||
+      payload.paxCount < 1
     ) {
       return NextResponse.json(
         { message: "Safari booking details are incomplete or invalid." },
         { status: 400 },
       );
     }
+
+    const config = getSafariConfig();
+    const selectedPackage = config.packages.find(
+      (item) => item.id === payload.packageId,
+    );
+    const selectedDrive = selectedPackage?.drives.find(
+      (item) => item.id === payload.driveId,
+    );
+
+    if (
+      !selectedPackage ||
+      !selectedDrive ||
+      payload.paxCount > config.pricingRules.maxPaxPerJeep
+    ) {
+      return NextResponse.json(
+        {
+          message:
+            "The selected safari option or passenger count is unavailable.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const totals = calculateSafariTotals(
+      selectedDrive.prices[payload.paxCount - 1],
+      config.pricingRules.serviceChargePercent,
+    );
 
     payload.specialRequests = truncate(payload.specialRequests, 2000);
 
@@ -59,11 +89,7 @@ export async function POST(request: Request) {
       auth: { user, pass },
     });
 
-    const pricing = payload.pricing;
-    const priceLine =
-      pricing.totalMin === pricing.totalMax
-        ? `USD ${pricing.totalMin.toFixed(2)}`
-        : `USD ${pricing.totalMin.toFixed(2)} - ${pricing.totalMax.toFixed(2)} (estimated, final park entry fee confirmed on booking)`;
+    const priceLine = `USD ${totals.total.toFixed(2)}`;
 
     const emailText = [
       "Hello,",
@@ -76,7 +102,8 @@ export async function POST(request: Request) {
       `Phone: ${payload.telephone}`,
       "",
       "Safari Details:",
-      `Experience: ${payload.experienceName}`,
+      `Package: ${selectedPackage.name}`,
+      `Drive: ${selectedDrive.name} (${selectedDrive.duration})`,
       `Date: ${payload.date}`,
       `Passengers: ${payload.paxCount}`,
       "",
@@ -84,27 +111,23 @@ export async function POST(request: Request) {
       payload.specialRequests || "None",
       "",
       "Price Breakdown:",
-      `Jeep + Entry (base ${payload.basePaxIncluded ?? 2} pax): USD ${pricing.jeepWithEntryPrice.toFixed(2)}`,
-      pricing.extraPax > 0
-        ? `Extra Passengers (${pricing.extraPax}): USD ${pricing.extraPaxFeeMin.toFixed(2)} - ${pricing.extraPaxFeeMax.toFixed(2)} (estimated)`
-        : "",
-      `Service Charge: USD ${pricing.serviceChargeMin.toFixed(2)}${pricing.serviceChargeMin !== pricing.serviceChargeMax ? ` - ${pricing.serviceChargeMax.toFixed(2)}` : ""}`,
+      `Package Price: USD ${totals.packagePrice.toFixed(2)}`,
+      `Service Charge (${config.pricingRules.serviceChargePercent}%): USD ${totals.serviceCharge.toFixed(2)}`,
       `Total: ${priceLine}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
+    ].join("\n");
 
     await transporter.sendMail({
       from,
       to: recipients,
-      subject: `New Safari Booking - ${payload.firstName} ${payload.lastName} (${payload.experienceName})`,
+      subject: `New Safari Booking - ${payload.firstName} ${payload.lastName} (${selectedPackage.name})`,
       text: emailText,
       replyTo: payload.email,
     });
 
     try {
       const contactPhone = process.env.CONTACT_PHONE || "+94 716 335000";
-      const contactEmail = process.env.CONTACT_EMAIL || "info@wilpattuwilderness.com";
+      const contactEmail =
+        process.env.CONTACT_EMAIL || "info@wilpattuwilderness.com";
 
       const guestEmailText = [
         `Hi ${payload.firstName},`,
@@ -112,7 +135,8 @@ export async function POST(request: Request) {
         "Thank you for your safari booking request with Wilpattu Wilderness Camping! We've received the details below and will be in touch shortly to confirm availability.",
         "",
         "Your Request:",
-        `Experience: ${payload.experienceName}`,
+        `Package: ${selectedPackage.name}`,
+        `Drive: ${selectedDrive.name} (${selectedDrive.duration})`,
         `Date: ${payload.date}`,
         `Passengers: ${payload.paxCount}`,
         "",
@@ -131,7 +155,8 @@ export async function POST(request: Request) {
       await transporter.sendMail({
         from,
         to: payload.email,
-        subject: "We've received your safari booking request - Wilpattu Wilderness",
+        subject:
+          "We've received your safari booking request - Wilpattu Wilderness",
         text: guestEmailText,
         replyTo: contactEmail,
       });
@@ -143,7 +168,9 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error("Safari booking email failed:", error);
     const message =
-      error instanceof Error ? error.message : "Unable to send safari booking email.";
+      error instanceof Error
+        ? error.message
+        : "Unable to send safari booking email.";
     return NextResponse.json({ message }, { status: 500 });
   }
 }
